@@ -1,0 +1,32 @@
+简短回答（要点）：
+
+对：向量数据库本身“可以不打标签”——只靠 embedding 做语义检索能找到相关向量。但不打标签会带来召回高但精确度低、后处理成本高的问题。
+为什么还要加 section（metadata）：
+精准过滤：你可以只在 assignments / learning_outcomes / weekly_topics 里搜技能信号，避免被 overview、administrative 等噪声段落干扰。
+降低成本：过滤后返回更少、更相关的 chunk，后续用 LLM 抽取/映射时消耗的 token 和调用次数都少。
+可解释与溯源：metadata 帮你知道技能来自哪页/哪类段落，便于人工审查、去重和证据呈现。
+便于聚合规则：按 section 汇总覆盖率（e.g. 一个课程在 assignments 找到 3 个匹配技能，比只有 overview 的相关性更高）。
+混合检索更稳健：embedding + metadata filter 是常见的 best practice，提高 precision + recall 的平衡。
+设计建议（针对 job→skill→course 映射）：
+把最可能包含“技能信号”的段落标为高优先级 sections：learning_outcomes, assignments, weekly_topics, project_description, tools。
+其余放 overview、admin 等低优先级。
+每个 chunk 同步存 extracted_skills（LLM/规则抽取）与 canonical_skill id，方便精确匹配与聚合。
+自动化标注：用关键词规则或简单 LLM 推断 sections，人工抽查少量样本即可。
+使用多标签（sections 列表），并保留 source/doc_id/page，便于去重与证据追踪。
+
+
+=====
+流程概览：
+
+归一化 job 的技能短语（和课程中 canonical_skills 同一词表）。
+对每个 job-skill 生成 embedding，按你代码中 map_job_skills_to_courses 查询并收集 hits（已按高优先级 sections 过滤）。
+聚合每门课的 hits：统计命中数、平均分、命中到的 canonical_skills 列表；若命中 canonical_skills 覆盖了 job-skill 的映射，则视为“该课满足该技能”。
+计算缺口（job-skill 未被任何课程覆盖）并输出推荐课程（按 count/avg_score 排序）以及每课对 job 技能的覆盖明细和证据（matched chunk id、page、原文片段）。
+举例输出（供前端/用户展示）：
+
+job: ["python","data cleaning","user research"]
+推荐：
+INF1005H_F25 — 覆盖: python, data cleaning（证据：p3 c1, p5 c2）
+INF2001W — 覆盖: user research（证据：p2 c4）
+缺口： 若某 skill 未被任何课程覆盖，则标为“缺口 skill”，建议找含该技能的课程或新增课程。
+快速 helper：把 map_job_skills_to_courses 的结果整理为推荐 + 缺口（可直接合并到你的脚本）
