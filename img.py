@@ -3,7 +3,7 @@ load_dotenv()
 
 import os
 from openai import OpenAI
-
+# testings testins
 
 api_key = os.getenv("OPENAI_API_KEY")
 if not api_key:
